@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dapur Kacau — Party Game Masak &amp; Gambar</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">🍳</span>
+        <h1>Dapur Kacau</h1>
+      </div>
+      <div class="topbar-meta">
+        <div id="room-pill" class="room-pill" hidden>
+          <span class="pill-label">Ruangan</span>
+          <strong id="topbar-room-code">----</strong>
+          <span class="pill-sep" aria-hidden="true">•</span>
+          <span id="topbar-round">Lobi</span>
+        </div>
+        <button id="rules-btn" type="button" class="btn btn-secondary btn-sm">Cara Main</button>
+      </div>
+    </div>
+    <div id="timer-bar-wrap" class="timer-bar-wrap" hidden>
+      <div class="timer-bar-meta">
+        <span id="timer-phase-label">Fase</span>
+        <strong id="timer-seconds">00d</strong>
+      </div>
+      <div class="timer-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <div id="timer-fill" class="timer-fill"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="view-home" class="view">
+      <div class="hero card">
+        <span class="eyebrow">Party Game Web • 2–8 Pemain</span>
+        <h2>Gambar bahan aneh, tata di piring, rebut suara juri!</h2>
+        <p class="lead">
+          Setiap ronde kamu menggambar satu bahan rahasia. Lalu semua bahan dicampur di kulkas bersama—saatnya
+          meracik hidangan paling cocok (atau paling ngawur) sesuai pesanan pelanggan!
+        </p>
+      </div>
+
+      <div class="home-grid">
+        <form id="create-room-form" class="card stack">
+          <h3>Buat Dapur Baru</h3>
+          <p class="muted">Jadi host, atur jumlah ronde, dan undang teman atau tambahkan bot.</p>
+          <label class="field">
+            <span>Nama Koki</span>
+            <input id="create-name" name="name" type="text" maxlength="24" placeholder="Contoh: Chef Budi" required>
+          </label>
+          <button type="submit" class="btn btn-primary">Buat Ruangan</button>
+        </form>
+
+        <form id="join-room-form" class="card stack">
+          <h3>Gabung Ruangan</h3>
+          <p class="muted">Punya kode 4 huruf dari teman? Masukkan di sini untuk langsung masuk lobi.</p>
+          <label class="field">
+            <span>Nama Koki</span>
+            <input id="join-name" name="name" type="text" maxlength="24" placeholder="Contoh: Chef Sari" required>
+          </label>
+          <label class="field">
+            <span>Kode Ruangan</span>
+            <input id="join-code" name="code" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" required>
+          </label>
+          <button type="submit" class="btn btn-herb">Masuk Dapur</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-lobby" class="view" hidden>
+      <div class="lobby-grid">
+        <div class="card stack">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Kode Ruangan</span>
+              <h2 id="lobby-code" class="code-display">----</h2>
+            </div>
+            <button id="copy-invite-btn" type="button" class="btn btn-secondary">Salin Link Undangan</button>
+          </div>
+
+          <div class="lobby-settings">
+            <label class="field inline-field">
+              <span>Jumlah Ronde</span>
+              <select id="max-rounds-select">
+                <option value="1">1 Ronde</option>
+                <option value="2">2 Ronde</option>
+                <option value="3" selected>3 Ronde</option>
+                <option value="4">4 Ronde</option>
+                <option value="5">5 Ronde</option>
+              </select>
+            </label>
+            <div id="host-lobby-actions" class="action-row">
+              <button id="add-bot-btn" type="button" class="btn btn-secondary">+ Tambah Bot</button>
+              <button id="start-game-btn" type="button" class="btn btn-primary">Mulai Masak!</button>
+            </div>
+            <p id="guest-lobby-note" class="muted" hidden>Menunggu host memulai permainan...</p>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="section-head">
+            <h3>Daftar Koki (<span id="lobby-player-count">0</span>/8)</h3>
+            <span class="badge">Min. 2 Pemain</span>
+          </div>
+          <ul id="lobby-player-list" class="player-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-drawing" class="view" hidden>
+      <div class="card prompt-banner">
+        <span class="eyebrow">Fase 1 • Gambar Bahan Rahasia</span>
+        <h2 id="drawing-prompt-text">Memuat bahan...</h2>
+        <p class="muted">Gambar dengan jelas atau sekocak mungkin! Nanti semua pemain bisa memakai bahanmu di piring mereka.</p>
+      </div>
+
+      <div id="drawing-workspace" class="drawing-grid">
+        <div class="card canvas-card">
+          <canvas id="draw-canvas" width="400" height="400" aria-label="Kanvas gambar bahan"></canvas>
+        </div>
+
+        <div class="card stack tools-card">
+          <div class="tool-group">
+            <span class="tool-label">Warna</span>
+            <div id="color-swatches" class="swatch-row"></div>
+          </div>
+
+          <div class="tool-group">
+            <span class="tool-label">Ukuran Kuas</span>
+            <div id="size-buttons" class="btn-group">
+              <button type="button" class="btn btn-secondary btn-sm" data-size="4">S</button>
+              <button type="button" class="btn btn-secondary btn-sm active" data-size="10">M</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-size="20">L</button>
+            </div>
+          </div>
+
+          <div class="tool-group">
+            <span class="tool-label">Alat</span>
+            <div class="btn-group">
+              <button id="tool-brush-btn" type="button" class="btn btn-secondary btn-sm active">Kuas</button>
+              <button id="tool-eraser-btn" type="button" class="btn btn-secondary btn-sm">Penghapus</button>
+              <button id="tool-undo-btn" type="button" class="btn btn-secondary btn-sm">Undo</button>
+              <button id="tool-clear-btn" type="button" class="btn btn-secondary btn-sm">Hapus Semua</button>
+            </div>
+          </div>
+
+          <div class="submit-box">
+            <button id="submit-drawing-btn" type="button" class="btn btn-primary btn-lg">Kirim Bahan ke Kulkas</button>
+            <p id="drawing-status-text" class="muted">0/0 koki selesai menggambar</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="drawing-waiting" class="card waiting-card" hidden>
+        <h3>Bahanmu sudah masuk kulkas!</h3>
+        <p class="muted">Menunggu koki lain menyelesaikan gambarnya...</p>
+        <p id="drawing-waiting-count" class="badge"></p>
+      </div>
+    </section>
+
+    <section id="view-order-reveal" class="view" hidden>
+      <div class="card order-reveal-card">
+        <span class="eyebrow">Pesanan Pelanggan Tiba!</span>
+        <h2 id="reveal-order-text">...</h2>
+        <p class="muted">Siap-siap menata bahan dari kulkas bersama di atas piringmu.</p>
+        <div id="reveal-ingredients-preview" class="mini-fridge"></div>
+      </div>
+    </section>
+
+    <section id="view-plating" class="view" hidden>
+      <div class="card prompt-banner">
+        <span class="eyebrow">Fase 2 • Tata Hidangan</span>
+        <h2 id="plating-order-text">...</h2>
+        <p class="muted">Klik bahan di Kulkas Bahan untuk menaruhnya ke piring. Geser, ubah ukuran, dan beri nama menu andalanmu!</p>
+      </div>
+
+      <div id="plating-workspace" class="plating-grid">
+        <div class="card stack fridge-card">
+          <div class="section-head">
+            <h3>Kulkas Bahan</h3>
+            <span class="muted small-text">Klik untuk tambah</span>
+          </div>
+          <div id="fridge-list" class="fridge-list"></div>
+        </div>
+
+        <div class="card stack plate-card">
+          <div class="plate-stage-wrap">
+            <div id="plate-stage" class="plate-stage" aria-label="Piring hidangan"></div>
+          </div>
+
+          <div id="plate-controls" class="plate-controls" hidden>
+            <span id="selected-item-label" class="tool-label">Bahan terpilih</span>
+            <div class="btn-group">
+              <button id="ctrl-scale-down" type="button" class="btn btn-secondary btn-sm">Kecil -</button>
+              <button id="ctrl-scale-up" type="button" class="btn btn-secondary btn-sm">Besar +</button>
+              <button id="ctrl-rot-left" type="button" class="btn btn-secondary btn-sm">Putar -15°</button>
+              <button id="ctrl-rot-right" type="button" class="btn btn-secondary btn-sm">Putar +15°</button>
+              <button id="ctrl-layer-down" type="button" class="btn btn-secondary btn-sm">Turun</button>
+              <button id="ctrl-layer-up" type="button" class="btn btn-secondary btn-sm">Naik</button>
+              <button id="ctrl-delete" type="button" class="btn btn-danger btn-sm">Hapus</button>
+            </div>
+          </div>
+
+          <div class="dish-submit-row">
+            <label class="field grow">
+              <span>Nama Hidangan</span>
+              <input id="dish-name-input" type="text" maxlength="60" placeholder="Contoh: Seblak Kaos Kaki Bintang 5">
+            </label>
+            <button id="submit-dish-btn" type="button" class="btn btn-primary">Sajikan!</button>
+          </div>
+          <p id="plating-status-text" class="muted">0/0 hidangan tersaji</p>
+        </div>
+      </div>
+
+      <div id="plating-waiting" class="card waiting-card" hidden>
+        <h3>Hidanganmu sudah diantar ke meja juri!</h3>
+        <p class="muted">Menunggu koki lain menyelesaikan penyajian...</p>
+        <p id="plating-waiting-count" class="badge"></p>
+      </div>
+    </section>
+
+    <section id="view-voting" class="view" hidden>
+      <div class="card prompt-banner">
+        <span class="eyebrow">Fase 3 • Penjurian</span>
+        <h2 id="voting-order-text">...</h2>
+        <p class="muted">Pilih satu hidangan terbaik (tidak boleh memilih hidangan sendiri). Suara terbanyak menang ronde ini!</p>
+        <p id="voting-status-text" class="badge"></p>
+      </div>
+      <div id="voting-gallery" class="gallery-grid"></div>
+    </section>
+
+    <section id="view-results" class="view" hidden>
+      <div class="card prompt-banner">
+        <span class="eyebrow">Hasil Ronde <span id="results-round-num">1</span></span>
+        <h2 id="results-order-text">...</h2>
+        <div class="action-row center-row">
+          <button id="next-round-btn" type="button" class="btn btn-primary" hidden>Ronde Berikutnya</button>
+          <p id="results-guest-wait" class="muted" hidden>Menunggu host melanjutkan ke tahap berikutnya...</p>
+        </div>
+      </div>
+
+      <div id="results-bonuses" class="card stack bonus-card" hidden>
+        <h3>Bonus Bahan Terlaris (+25 Poin)</h3>
+        <ul id="results-bonus-list" class="bonus-list"></ul>
+      </div>
+
+      <div id="results-gallery" class="gallery-grid"></div>
+
+      <div class="card stack">
+        <h3>Klasemen Sementara</h3>
+        <ol id="results-leaderboard" class="leaderboard-list"></ol>
+      </div>
+    </section>
+
+    <section id="view-game-over" class="view" hidden>
+      <div class="card gameover-hero">
+        <span class="eyebrow">Permainan Selesai!</span>
+        <h2 id="winner-headline">Juara Dapur Kacau</h2>
+        <p class="muted">Terima kasih sudah mengacaukan dapur hari ini!</p>
+        <div class="action-row center-row">
+          <button id="play-again-btn" type="button" class="btn btn-primary" hidden>Main Lagi (Kembali ke Lobi)</button>
+          <p id="gameover-guest-wait" class="muted" hidden>Menunggu host membuka lobi baru...</p>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <h3>Klasemen Akhir</h3>
+        <ol id="gameover-leaderboard" class="leaderboard-list"></ol>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="rules-dialog" class="rules-dialog" closedby="any">
+    <form method="dialog" class="stack">
+      <div class="section-head">
+        <h2>Cara Main Dapur Kacau</h2>
+        <button type="submit" class="btn btn-secondary btn-sm">Tutup</button>
+      </div>
+      <ol class="rules-list">
+        <li><strong>Gambar Bahan (45 detik):</strong> Tiap pemain mendapat bahan rahasia dan menggambarnya di kanvas transparan.</li>
+        <li><strong>Pesanan Tiba:</strong> Semua gambar masuk ke Kulkas Bahan bersama, lalu pesanan pelanggan muncul.</li>
+        <li><strong>Tata Hidangan (60 detik):</strong> Rakit hidangan di atas piring memakai bahan-bahan dari kulkas dan beri nama menu sekreatif mungkin.</li>
+        <li><strong>Penjurian (30 detik):</strong> Semua hidangan ditampilkan anonim. Pilih hidangan favoritmu selain milikmu sendiri!</li>
+        <li><strong>Skor:</strong> Setiap suara memberi <strong>+100 poin</strong>. Bahan milik pemain lain yang ikut dipakai di hidangan pemenang mendapat bonus <strong>Bahan Terlaris +25 poin</strong>.</li>
+      </ol>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

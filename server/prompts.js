@@ -1,0 +1,85 @@
+export const INGREDIENT_PROMPTS = [
+  "Telur Mata Sapi",
+  "Cabai Rawit",
+  "Udang Goreng",
+  "Keju Leleh",
+  "Kaos Kaki",
+  "Batu Bata",
+  "Saus Rahasia",
+  "Es Batu Berapi",
+  "Mie Instan",
+  "Durian",
+  "Sandal Jepit",
+  "Sambal Terasi",
+  "Cumi-cumi",
+  "Bola Lampu",
+  "Daun Kemangi",
+  "Ikan Asin",
+  "Cokelat Batang",
+  "Donat",
+  "Kerupuk",
+  "Sosis",
+  "Bawang Merah",
+  "Jamur Ajaib",
+  "Tahu Bulat",
+  "Tempe Goreng",
+  "Es Krim",
+  "Kopi Hitam",
+  "Biskuit",
+  "Semangka",
+  "Nasi Putih",
+  "Kunci Inggris",
+  "Baterai AA",
+  "Sabun Mandi",
+  "Bunga Mawar",
+  "Kecap Manis",
+  "Bakso Urat",
+  "Lontong",
+  "Terong Ungu",
+  "Wortel",
+  "Udang Rebon",
+  "Petai",
+  "Pisang Goreng",
+  "Sate Ayam",
+  "Kipas Angin Mini",
+  "Jengkol",
+  "Stroberi"
+];
+
+export const ORDER_PROMPTS = [
+  "Menu Makan Malam Romantis Budget 15 Ribu",
+  "Makanan Pengusir Ngantuk Lembur",
+  "Hidangan Penutup untuk Alien",
+  "Menu Rahasia Warteg Bintang 5",
+  "Bekal Sekolah Anak Sultan",
+  "Sajian Spesial Tanggal Tua",
+  "Makanan Paling Berbahaya di Dapur",
+  "Menu Sarapan Juara Lomba Makan",
+  "Hidangan Pembuka di Planet Mars",
+  "Kuliner Viral TikTok 2027",
+  "Resep Warisan Nenek Moyang yang Hilang",
+  "Camilan Wajib Nonton Film Horor",
+  "Menu Diet yang Bikin Gagal Diet",
+  "Hidangan Khusus untuk Kucing Bangsawan",
+  "Makanan Penenang Hati Saat Macet",
+  "Menu Utama Restoran di Dasar Laut",
+  "Sajian Istimewa untuk Mertua Galak",
+  "Sarapan Cepat Sebelum Telat Meeting",
+  "Hidangan Eksperimen Ilmuwan Gila",
+  "Menu Ulang Tahun Tanpa Kue Tart",
+  "Camilan Tengah Malam Anak Kos",
+  "Makanan Peningkat Semangat Hari Senin",
+  "Hidangan Mewah ala Kaki Lima",
+  "Menu Buka Puasa Paling Tidak Masuk Akal",
+  "Sajian Penutup untuk Raja Bajak Laut",
+  "Makanan Pengganti Kopi Pagi"
+];
+
+export function pickRandomUnique(list, count) {
+  const pool = [...list];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
