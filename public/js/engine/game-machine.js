@@ -11,8 +11,10 @@ export const RoomPhase = Object.freeze({
   GAME_OVER: "GAME_OVER"
 });
 
+export const DRAWINGS_PER_PLAYER = 2;
+
 export const PHASE_DURATIONS_MS = Object.freeze({
-  [RoomPhase.DRAWING]: 45000,
+  [RoomPhase.DRAWING]: 75000,
   [RoomPhase.ORDER_REVEAL]: 5000,
   [RoomPhase.PLATING]: 60000,
   [RoomPhase.VOTING]: 30000,
@@ -46,6 +48,11 @@ function sanitizeName(name, fallback = "Koki") {
 function sanitizeDishName(name) {
   const cleaned = String(name ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
   return cleaned || "Hidangan Misterius";
+}
+
+function sanitizeIngredientName(name) {
+  const cleaned = String(name ?? "").trim().replace(/\s+/g, " ").slice(0, 30);
+  return cleaned || "Bahan Rahasia";
 }
 
 function normalizeCode(code) {
@@ -124,7 +131,8 @@ export class GameManager {
       id: hostId,
       name: sanitizeName(hostName, "Chef Host"),
       isBot: false,
-      score: 0
+      score: 0,
+      submitted: false
     };
 
     const room = {
@@ -137,7 +145,6 @@ export class GameManager {
       timer: null,
       players: [hostPlayer],
       usedOrders: new Set(),
-      promptByPlayer: new Map(),
       ingredients: [],
       currentOrder: "",
       dishesByChef: new Map(),
@@ -170,7 +177,8 @@ export class GameManager {
       id: playerId,
       name: sanitizeName(playerName, `Koki ${room.players.length + 1}`),
       isBot: false,
-      score: 0
+      score: 0,
+      submitted: false
     });
     this.playerToRoom.set(playerId, room.code);
     this._notify(room);
@@ -194,7 +202,8 @@ export class GameManager {
       id: `bot-${this.botCounter}`,
       name: baseName,
       isBot: true,
-      score: 0
+      score: 0,
+      submitted: false
     };
     room.players.push(bot);
     this._notify(room);
@@ -247,54 +256,62 @@ export class GameManager {
     return room;
   }
 
+  _playerDrawingCount(room, playerId) {
+    return room.ingredients.filter((ing) => ing.authorId === playerId).length;
+  }
+
   _startNextRound(room) {
     room.round += 1;
     room.phase = RoomPhase.DRAWING;
-    room.promptByPlayer = new Map();
     room.ingredients = [];
     room.currentOrder = "";
     room.dishesByChef = new Map();
     room.votesByVoter = new Map();
     room.roundSummary = null;
 
-    const prompts = pickRandomUnique(INGREDIENT_PROMPTS, room.players.length);
-    room.players.forEach((player, idx) => {
-      room.promptByPlayer.set(player.id, prompts[idx] || INGREDIENT_PROMPTS[idx % INGREDIENT_PROMPTS.length]);
-    });
+    for (const player of room.players) {
+      player.submitted = false;
+    }
 
     this._schedulePhaseTimer(room, RoomPhase.DRAWING);
 
     for (const player of room.players) {
       if (player.isBot) {
-        const prompt = room.promptByPlayer.get(player.id);
-        const dataUrl = createBotDrawingDataUrl(prompt, `${room.code}:${room.round}:${player.id}`);
-        this._recordDrawing(room, player.id, dataUrl);
+        const botPrompts = pickRandomUnique(INGREDIENT_PROMPTS, DRAWINGS_PER_PLAYER);
+        for (let i = 0; i < DRAWINGS_PER_PLAYER; i += 1) {
+          const prompt = botPrompts[i] || INGREDIENT_PROMPTS[i % INGREDIENT_PROMPTS.length];
+          const dataUrl = createBotDrawingDataUrl(prompt, `${room.code}:${room.round}:${player.id}:${i + 1}`);
+          this._recordDrawing(room, player.id, dataUrl, prompt);
+        }
       }
     }
 
     this._notify(room);
   }
 
-  _recordDrawing(room, playerId, dataUrl) {
+  _recordDrawing(room, playerId, imageData, name) {
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return;
-    const prompt = room.promptByPlayer.get(playerId) || "Bahan Misterius";
-    const existingIndex = room.ingredients.findIndex((ing) => ing.authorId === playerId);
+    const count = this._playerDrawingCount(room, playerId);
+    if (count >= DRAWINGS_PER_PLAYER) return;
+
+    const sanitizedName = sanitizeIngredientName(name);
     const ingredient = {
-      id: `ing-r${room.round}-${playerId}`,
+      id: `ing-r${room.round}-${playerId}-${count + 1}`,
       authorId: playerId,
       authorName: player.name,
-      prompt,
-      imageData: dataUrl
+      name: sanitizedName,
+      prompt: sanitizedName,
+      imageData
     };
-    if (existingIndex >= 0) {
-      room.ingredients[existingIndex] = ingredient;
-    } else {
-      room.ingredients.push(ingredient);
+    room.ingredients.push(ingredient);
+
+    if (count + 1 >= DRAWINGS_PER_PLAYER) {
+      player.submitted = true;
     }
   }
 
-  submitDrawing(code, playerId, dataUrl) {
+  submitDrawing(code, playerId, payload) {
     const room = this._getRoomOrThrow(code);
     if (room.phase !== RoomPhase.DRAWING) {
       throw new Error("Sekarang bukan fase menggambar.");
@@ -302,16 +319,25 @@ export class GameManager {
     if (!room.players.some((p) => p.id === playerId)) {
       throw new Error("Pemain tidak berada di ruangan ini.");
     }
-    if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+    if (this._playerDrawingCount(room, playerId) >= DRAWINGS_PER_PLAYER) {
+      throw new Error("Kamu sudah mengirim semua bahan untuk ronde ini.");
+    }
+
+    const isStringPayload = typeof payload === "string";
+    const imageData = isStringPayload ? payload : (payload?.imageData ?? payload?.dataUrl);
+    const rawName = isStringPayload ? "" : payload?.name;
+
+    if (typeof imageData !== "string" || !imageData.startsWith("data:image/")) {
       throw new Error("Format gambar tidak valid.");
     }
-    if (dataUrl.length > MAX_DRAWING_CHARS) {
+    if (imageData.length > MAX_DRAWING_CHARS) {
       throw new Error("Ukuran gambar terlalu besar.");
     }
 
-    this._recordDrawing(room, playerId, dataUrl);
+    this._recordDrawing(room, playerId, imageData, rawName);
 
-    if (room.ingredients.length >= room.players.length) {
+    const allDone = room.players.every((p) => p.submitted);
+    if (allDone) {
       this._enterOrderReveal(room);
     } else {
       this._notify(room);
@@ -320,12 +346,19 @@ export class GameManager {
   }
 
   _fillMissingDrawings(room) {
-    const submittedAuthors = new Set(room.ingredients.map((ing) => ing.authorId));
     for (const player of room.players) {
-      if (!submittedAuthors.has(player.id)) {
-        const prompt = room.promptByPlayer.get(player.id) || "Bahan Misterius";
-        const fallback = createBotDrawingDataUrl(prompt, `fallback:${room.round}:${player.id}`);
-        this._recordDrawing(room, player.id, fallback);
+      const existingCount = this._playerDrawingCount(room, player.id);
+      const missing = DRAWINGS_PER_PLAYER - existingCount;
+      if (missing > 0) {
+        const fallbackNames = pickRandomUnique(INGREDIENT_PROMPTS, missing);
+        for (let i = 0; i < missing; i += 1) {
+          const fallbackName = fallbackNames[i] || "Bahan Rahasia";
+          const fallback = createBotDrawingDataUrl(
+            fallbackName,
+            `fallback:${room.round}:${player.id}:${existingCount + i + 1}`
+          );
+          this._recordDrawing(room, player.id, fallback, fallbackName);
+        }
       }
     }
   }
@@ -595,7 +628,6 @@ export class GameManager {
     room.phase = RoomPhase.LOBBY;
     room.round = 0;
     room.usedOrders.clear();
-    room.promptByPlayer = new Map();
     room.ingredients = [];
     room.currentOrder = "";
     room.dishesByChef = new Map();
@@ -603,6 +635,7 @@ export class GameManager {
     room.roundSummary = null;
     for (const player of room.players) {
       player.score = 0;
+      player.submitted = false;
     }
 
     this._notify(room);
@@ -631,8 +664,7 @@ export class GameManager {
     }
 
     if (room.phase === RoomPhase.DRAWING) {
-      const activeIds = new Set(room.players.map((p) => p.id));
-      const submittedCount = room.ingredients.filter((ing) => activeIds.has(ing.authorId)).length;
+      const submittedCount = room.players.filter((p) => p.submitted).length;
       if (submittedCount >= room.players.length) {
         this._enterOrderReveal(room);
         return room;
@@ -664,10 +696,11 @@ export class GameManager {
 
     let hasSubmitted = false;
     let submittedCount = 0;
+    const myDrawingsCount = this._playerDrawingCount(room, viewerId);
 
     if (room.phase === RoomPhase.DRAWING) {
-      submittedCount = room.ingredients.filter((ing) => activeIds.has(ing.authorId)).length;
-      hasSubmitted = room.ingredients.some((ing) => ing.authorId === viewerId);
+      submittedCount = room.players.filter((p) => p.submitted).length;
+      hasSubmitted = myDrawingsCount >= DRAWINGS_PER_PLAYER;
     } else if (room.phase === RoomPhase.PLATING) {
       submittedCount = Array.from(room.dishesByChef.keys()).filter((id) => activeIds.has(id)).length;
       hasSubmitted = room.dishesByChef.has(viewerId);
@@ -703,6 +736,7 @@ export class GameManager {
             id: ing.id,
             authorId: ing.authorId,
             authorName: ing.authorName,
+            name: ing.name,
             prompt: ing.prompt,
             imageData: ing.imageData
           }));
@@ -720,7 +754,8 @@ export class GameManager {
         isBot: p.isBot,
         score: p.score
       })),
-      myPrompt: room.promptByPlayer.get(viewerId) || null,
+      drawingsPerPlayer: DRAWINGS_PER_PLAYER,
+      myDrawingsCount,
       ingredients,
       currentOrder: room.currentOrder,
       dishes,

@@ -12,7 +12,7 @@ const PHASE_LABELS = {
 };
 
 const PHASE_TOTAL_MS = {
-  DRAWING: 45000,
+  DRAWING: 75000,
   ORDER_REVEAL: 5000,
   PLATING: 60000,
   VOTING: 30000
@@ -21,7 +21,7 @@ const PHASE_TOTAL_MS = {
 const state = {
   playerId: null,
   room: null,
-  lastRoundKey: null,
+  lastDrawingKey: null,
   lastPlatingKey: null,
   toastTimer: null
 };
@@ -65,7 +65,9 @@ const el = {
   lobbyPlayerCount: document.getElementById("lobby-player-count"),
   lobbyPlayerList: document.getElementById("lobby-player-list"),
 
-  drawingPromptText: document.getElementById("drawing-prompt-text"),
+  drawingStepNum: document.getElementById("drawing-step-num"),
+  drawingStepTotal: document.getElementById("drawing-step-total"),
+  ingredientNameInput: document.getElementById("ingredient-name-input"),
   drawingWorkspace: document.getElementById("drawing-workspace"),
   drawingWaiting: document.getElementById("drawing-waiting"),
   drawingStatusText: document.getElementById("drawing-status-text"),
@@ -293,13 +295,26 @@ function renderLobby(room) {
 }
 
 function renderDrawing(room) {
-  const roundKey = `${room.code}:${room.round}`;
-  if (state.lastRoundKey !== roundKey) {
-    state.lastRoundKey = roundKey;
+  const totalDrawings = room.drawingsPerPlayer || 2;
+  const myDrawingsCount = room.myDrawingsCount || 0;
+  const drawingKey = `${room.code}:${room.round}:${myDrawingsCount}`;
+  if (state.lastDrawingKey !== drawingKey) {
+    state.lastDrawingKey = drawingKey;
     drawCanvas.reset();
+    el.ingredientNameInput.value = "";
+    if (!room.hasSubmitted && myDrawingsCount > 0) {
+      el.ingredientNameInput.focus();
+    }
   }
 
-  el.drawingPromptText.textContent = room.myPrompt || "Bahan Rahasia";
+  const stepNum = Math.min(myDrawingsCount + 1, totalDrawings);
+  el.drawingStepNum.textContent = String(stepNum);
+  if (el.drawingStepTotal) {
+    el.drawingStepTotal.textContent = String(totalDrawings);
+  }
+  el.submitDrawingBtn.textContent =
+    myDrawingsCount === 0 ? "Simpan & Gambar Bahan ke-2" : "Kirim Bahan ke Kulkas";
+
   const progressText = `${room.submittedCount}/${room.totalPlayers} koki selesai menggambar`;
   el.drawingStatusText.textContent = progressText;
   el.drawingWaitingCount.textContent = progressText;
@@ -620,12 +635,26 @@ el.startGameBtn.addEventListener("click", async () => {
 
 el.submitDrawingBtn.addEventListener("click", async () => {
   if (!state.room) return;
-  const dataUrl = drawCanvas.exportDataUrl();
+  const ingredientName = el.ingredientNameInput.value.trim();
+  if (!ingredientName) {
+    showToast("Beri nama bahan masakanmu dulu!");
+    el.ingredientNameInput.focus();
+    return;
+  }
+  const currentCount = state.room.myDrawingsCount || 0;
+  const imageData = drawCanvas.exportDataUrl();
   const res = await emitWithAck("game:submit-drawing", {
     code: state.room.code,
-    dataUrl
+    imageData,
+    name: ingredientName
   });
-  if (!res.ok) showToast(res.error);
+  if (!res.ok) {
+    showToast(res.error);
+    return;
+  }
+  if (currentCount === 0) {
+    showToast("Bahan 1 tersimpan! Sekarang gambar bahan ke-2.");
+  }
 });
 
 el.submitDishBtn.addEventListener("click", async () => {

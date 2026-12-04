@@ -158,7 +158,10 @@ export function createP2PTransport() {
           return { ok: true };
         }
         case "game:submit-drawing": {
-          manager.submitDrawing(code, senderId, payload?.dataUrl);
+          manager.submitDrawing(code, senderId, {
+            imageData: payload?.imageData ?? payload?.dataUrl,
+            name: payload?.name
+          });
           return { ok: true };
         }
         case "game:submit-dish": {

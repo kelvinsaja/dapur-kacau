@@ -40,7 +40,7 @@
         <span class="eyebrow">Party Game Web • 2–20 Pemain</span>
         <h2>Gambar bahan aneh, tata di piring, rebut suara juri!</h2>
         <p class="lead">
-          Setiap ronde kamu menggambar satu bahan rahasia. Lalu semua bahan dicampur di kulkas bersama—saatnya
+          Setiap ronde kamu bebas menggambar dua bahan masakan dan memberi namanya sendiri. Lalu semua bahan dicampur di kulkas bersama—saatnya
           meracik hidangan paling cocok (atau paling ngawur) sesuai pesanan pelanggan!
         </p>
       </div>
@@ -113,18 +113,17 @@
     </section>
 
     <section id="view-drawing" class="view" hidden>
-      <div class="card prompt-banner">
-        <span class="eyebrow">Fase 1 • Gambar Bahan Rahasia</span>
-        <h2 id="drawing-prompt-text">Memuat bahan...</h2>
-        <p class="muted">Gambar dengan jelas atau sekocak mungkin! Nanti semua pemain bisa memakai bahanmu di piring mereka.</p>
-      </div>
-
       <div id="drawing-workspace" class="drawing-grid">
         <div class="card canvas-card">
           <canvas id="draw-canvas" width="400" height="400" aria-label="Kanvas gambar bahan"></canvas>
         </div>
 
         <div class="card stack tools-card">
+          <div class="section-head">
+            <span class="eyebrow">Fase 1 • Gambar Bahan</span>
+            <span class="badge">Bahan <span id="drawing-step-num">1</span> / <span id="drawing-step-total">2</span></span>
+          </div>
+
           <div class="tool-group">
             <span class="tool-label">Warna</span>
             <div id="color-swatches" class="swatch-row"></div>
@@ -150,7 +149,11 @@
           </div>
 
           <div class="submit-box">
-            <button id="submit-drawing-btn" type="button" class="btn btn-primary btn-lg">Kirim Bahan ke Kulkas</button>
+            <div class="field">
+              <label for="ingredient-name-input">Nama Bahan</label>
+              <input id="ingredient-name-input" type="text" maxlength="30" placeholder="Contoh: Cabai Terbang, Kaos Kaki..." required>
+            </div>
+            <button id="submit-drawing-btn" type="button" class="btn btn-primary btn-lg">Simpan &amp; Gambar Bahan ke-2</button>
             <p id="drawing-status-text" class="muted">0/0 koki selesai menggambar</p>
           </div>
         </div>
@@ -282,7 +285,7 @@
         <button type="submit" class="btn btn-secondary btn-sm">Tutup</button>
       </div>
       <ol class="rules-list">
-        <li><strong>Gambar Bahan (45 detik):</strong> Tiap pemain mendapat bahan rahasia dan menggambarnya di kanvas transparan.</li>
+        <li><strong>Gambar Bahan (75 detik):</strong> Gambar 2 bahan masakan sesukamu dan beri nama sendiri.</li>
         <li><strong>Pesanan Tiba:</strong> Semua gambar masuk ke Kulkas Bahan bersama, lalu pesanan pelanggan muncul.</li>
         <li><strong>Tata Hidangan (60 detik):</strong> Rakit hidangan di atas piring memakai bahan-bahan dari kulkas dan beri nama menu sekreatif mungkin.</li>
         <li><strong>Penjurian (30 detik):</strong> Semua hidangan ditampilkan anonim. Pilih hidangan favoritmu selain milikmu sendiri!</li>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GameManager, RoomPhase } from "../public/js/engine/game-machine.js";
+import { DRAWINGS_PER_PLAYER, GameManager, PHASE_DURATIONS_MS, RoomPhase } from "../public/js/engine/game-machine.js";
 import { createBotDrawingDataUrl } from "../public/js/engine/bot.js";
 
 const ZERO_DURATIONS = {
@@ -41,6 +41,9 @@ test("create room, join, add/remove bot, and configure rounds", () => {
 });
 
 test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () => {
+  assert.equal(DRAWINGS_PER_PLAYER, 2);
+  assert.equal(PHASE_DURATIONS_MS[RoomPhase.DRAWING], 75000);
+
   const gm = new GameManager({ durations: ZERO_DURATIONS });
   const room = gm.createRoom("p1", "Chef Ani");
   gm.setMaxRounds(room.code, "p1", 1);
@@ -52,15 +55,36 @@ test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () =
 
   assert.throws(() => gm.joinRoom(room.code, "p3", "Late Chef"), /sudah dimulai/);
 
+  // Bot automatically submits 2 distinct drawings
+  const botDrawings = room.ingredients.filter((ing) => ing.authorId === bot.id);
+  assert.equal(botDrawings.length, DRAWINGS_PER_PLAYER);
+  assert.notEqual(botDrawings[0].prompt, botDrawings[1].prompt);
+
   const snapBefore = gm.getRoomSnapshot(room.code, "p1");
+  assert.equal(snapBefore.drawingsPerPlayer, 2);
+  assert.equal(snapBefore.myDrawingsCount, 0);
   assert.equal(snapBefore.submittedCount, 1);
   assert.equal(snapBefore.hasSubmitted, false);
-  assert.ok(snapBefore.myPrompt);
 
-  gm.submitDrawing(room.code, "p1", SAMPLE_PNG);
+  // 1st drawing keeps phase in DRAWING and hasSubmitted false
+  gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Cabai   Terbang" });
+  assert.equal(room.phase, RoomPhase.DRAWING);
+  const snapAfterFirst = gm.getRoomSnapshot(room.code, "p1");
+  assert.equal(snapAfterFirst.myDrawingsCount, 1);
+  assert.equal(snapAfterFirst.hasSubmitted, false);
+  assert.equal(snapAfterFirst.submittedCount, 1);
+
+  // 2nd drawing finishes player's quota and advances to ORDER_REVEAL
+  gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Kaos Kaki Goreng" });
   assert.equal(room.phase, RoomPhase.ORDER_REVEAL);
   assert.ok(room.currentOrder.length > 0);
-  assert.equal(room.ingredients.length, 2);
+  assert.equal(room.ingredients.length, 4);
+
+  const p1Drawings = room.ingredients.filter((ing) => ing.authorId === "p1");
+  assert.deepEqual(
+    p1Drawings.map((ing) => ing.prompt),
+    ["Cabai Terbang", "Kaos Kaki Goreng"]
+  );
 
   gm.advancePhase(room.code);
   assert.equal(room.phase, RoomPhase.PLATING);
@@ -95,10 +119,24 @@ test("exact scoring: +100 per vote and +25 Bahan Terlaris excluding self-drawn a
   gm.setMaxRounds(room.code, "p1", 1);
 
   gm.startGame(room.code, "p1");
-  gm.submitDrawing(room.code, "p1", SAMPLE_PNG);
-  gm.submitDrawing(room.code, "p2", SAMPLE_PNG);
-  gm.submitDrawing(room.code, "p3", SAMPLE_PNG);
+  gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Bawang Sakti" });
+  gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Saus Awan" });
+  assert.throws(
+    () => gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Kelebihan" }),
+    /sudah mengirim semua bahan/
+  );
+  gm.submitDrawing(room.code, "p2", { imageData: SAMPLE_PNG, name: "Kerupuk Naga" });
+  gm.submitDrawing(room.code, "p2", SAMPLE_PNG); // string fallback -> "Bahan Rahasia"
+  gm.submitDrawing(room.code, "p3", { imageData: SAMPLE_PNG, name: "Es Krim Sambal" });
+  gm.submitDrawing(room.code, "p3", { imageData: SAMPLE_PNG, name: "Keju Terbang" });
   assert.equal(room.phase, RoomPhase.ORDER_REVEAL);
+  assert.equal(room.ingredients.length, 6);
+
+  const p2Drawings = room.ingredients.filter((ing) => ing.authorId === "p2");
+  assert.deepEqual(
+    p2Drawings.map((ing) => ing.prompt),
+    ["Kerupuk Naga", "Bahan Rahasia"]
+  );
 
   gm.advancePhase(room.code);
   assert.equal(room.phase, RoomPhase.PLATING);
@@ -109,8 +147,8 @@ test("exact scoring: +100 per vote and +25 Bahan Terlaris excluding self-drawn a
     name: "Nasi Goreng Sultan",
     items: [
       { ingredientId: ingByAuthor.get("p1"), x: 0.4, y: 0.4, scale: 1, rotation: 0, zIndex: 1 },
-      { ingredientId: ingByAuthor.get("p2"), x: 0.5, y: 0.5, scale: 1, rotation: 0, zIndex: 2 },
-      { ingredientId: ingByAuthor.get("p2"), x: 0.6, y: 0.5, scale: 0.9, rotation: 10, zIndex: 3 }
+      { ingredientId: p2Drawings[0].id, x: 0.5, y: 0.5, scale: 1, rotation: 0, zIndex: 2 },
+      { ingredientId: p2Drawings[1].id, x: 0.6, y: 0.5, scale: 0.9, rotation: 10, zIndex: 3 }
     ]
   });
   gm.submitDish(room.code, "p2", {
@@ -139,15 +177,22 @@ test("exact scoring: +100 per vote and +25 Bahan Terlaris excluding self-drawn a
   assert.equal(room.roundSummary.ingredientBonuses[0].points, 25);
 });
 
-test("timer expiration fallback and host transfer / room cleanup on disconnect", () => {
+test("timer expiration fallback fills remaining drawings to 2 per player and handles disconnect", () => {
   const gm = new GameManager({ durations: ZERO_DURATIONS });
   const room = gm.createRoom("p1", "Host");
   gm.joinRoom(room.code, "p2", "Tamu");
   gm.startGame(room.code, "p1");
 
+  // p1 submits only 1 drawing before timer expires; p2 submits 0
+  gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Tempe Laser" });
+  assert.equal(room.phase, RoomPhase.DRAWING);
+
   gm.advancePhase(room.code);
   assert.equal(room.phase, RoomPhase.ORDER_REVEAL);
-  assert.equal(room.ingredients.length, 2);
+  assert.equal(room.ingredients.length, 4);
+  assert.equal(room.ingredients.filter((ing) => ing.authorId === "p1").length, 2);
+  assert.equal(room.ingredients.filter((ing) => ing.authorId === "p2").length, 2);
+  assert.equal(room.ingredients.find((ing) => ing.authorId === "p1").prompt, "Tempe Laser");
 
   gm.advancePhase(room.code);
   assert.equal(room.phase, RoomPhase.PLATING);
