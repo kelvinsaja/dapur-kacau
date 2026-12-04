@@ -172,7 +172,7 @@ export function createP2PTransport() {
           return { ok: true };
         }
         case "game:submit-vote": {
-          manager.submitVote(code, senderId, payload?.targetChefId);
+          manager.submitVote(code, senderId, payload?.targetChefId, payload?.stars);
           return { ok: true };
         }
         case "game:next": {

@@ -17,7 +17,7 @@ const PHASE_TOTAL_MS = {
   DRAWING: 180000,
   ORDER_REVEAL: 5000,
   PLATING: 100000,
-  VOTING: 30000
+  VOTING: 60000
 };
 
 const state = {
@@ -514,9 +514,10 @@ function renderPlating(room) {
 
 function renderVoting(room) {
   el.votingOrderText.textContent = room.currentOrder;
-  el.votingStatusText.textContent = `${room.submittedCount}/${room.totalPlayers} suara masuk`;
+  el.votingStatusText.textContent = `${room.submittedCount}/${room.totalPlayers} koki selesai menilai`;
 
   const ingredientMap = new Map(room.ingredients.map((ing) => [ing.id, ing]));
+  const myRatings = room.myRatings || {};
   el.votingGallery.innerHTML = "";
 
   for (const dish of room.dishes) {
@@ -531,37 +532,54 @@ function renderVoting(room) {
     title.textContent = dish.name;
 
     const isMine = dish.chefId === state.playerId;
-    const isChosen = room.myVote === dish.chefId;
-
-    const voteBtn = document.createElement("button");
-    voteBtn.type = "button";
-    voteBtn.className = isChosen ? "btn btn-herb" : "btn btn-primary";
 
     if (isMine) {
-      voteBtn.textContent = "Hidanganmu Sendiri";
-      voteBtn.disabled = true;
-    } else if (isChosen) {
-      voteBtn.textContent = "Pilihanmu ✓";
-      voteBtn.disabled = true;
-    } else if (room.myVote) {
-      voteBtn.textContent = "Sudah Memilih";
-      voteBtn.disabled = true;
+      const ownPill = document.createElement("span");
+      ownPill.className = "own-dish-pill";
+      ownPill.textContent = "Hidanganmu Sendiri";
+      card.append(plateEl, title, ownPill);
     } else {
-      voteBtn.textContent = "Pilih Hidangan Ini";
-      voteBtn.addEventListener("click", async () => {
-        const res = await emitWithAck("game:submit-vote", {
-          code: room.code,
-          targetChefId: dish.chefId
+      const currentRating = Number(myRatings[dish.chefId] || 0);
+
+      const ratingWrap = document.createElement("div");
+      ratingWrap.className = "star-rating-wrap";
+
+      const starBar = document.createElement("div");
+      starBar.className = "star-rating";
+      starBar.setAttribute("role", "group");
+      starBar.setAttribute("aria-label", `Beri rating untuk ${dish.name}`);
+
+      for (let stars = 1; stars <= 5; stars += 1) {
+        const starBtn = document.createElement("button");
+        starBtn.type = "button";
+        starBtn.className = stars <= currentRating ? "star-btn filled" : "star-btn";
+        starBtn.textContent = "★";
+        starBtn.setAttribute("aria-label", `${stars} bintang`);
+        starBtn.setAttribute("aria-pressed", String(stars <= currentRating));
+        starBtn.addEventListener("click", async () => {
+          const res = await emitWithAck("game:submit-vote", {
+            code: room.code,
+            targetChefId: dish.chefId,
+            stars
+          });
+          if (!res.ok) {
+            showToast(res.error);
+            return;
+          }
+          sound.playPop();
         });
-        if (!res.ok) {
-          showToast(res.error);
-          return;
-        }
-        sound.playSuccess();
-      });
+        starBar.appendChild(starBtn);
+      }
+
+      const summary = document.createElement("p");
+      summary.className = currentRating > 0 ? "star-rating-summary is-rated" : "star-rating-summary";
+      summary.textContent =
+        currentRating > 0 ? `Ratingmu: ${currentRating}/5 ★` : "Ketuk bintang untuk menilai";
+
+      ratingWrap.append(starBar, summary);
+      card.append(plateEl, title, ratingWrap);
     }
 
-    card.append(plateEl, title, voteBtn);
     el.votingGallery.appendChild(card);
   }
 }
@@ -616,7 +634,7 @@ function renderResults(room) {
 
     const votes = document.createElement("p");
     votes.className = "vote-count";
-    votes.textContent = `${dish.votes} suara (+${dish.votePoints} pts)`;
+    votes.textContent = `★ ${dish.averageRating.toFixed(1)} (${dish.totalStars} bintang • +${dish.ratingPoints} pts)`;
 
     const seenIngIds = new Set();
     const usedLabels = [];

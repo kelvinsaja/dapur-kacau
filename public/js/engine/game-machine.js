@@ -1,5 +1,5 @@
 import { INGREDIENT_PROMPTS, ORDER_PROMPTS, pickRandomUnique } from "./prompts.js";
-import { createBotDrawingDataUrl, createBotDish, pickBotVote } from "./bot.js";
+import { createBotDrawingDataUrl, createBotDish, pickBotRatings } from "./bot.js";
 
 export const RoomPhase = Object.freeze({
   LOBBY: "LOBBY",
@@ -17,7 +17,7 @@ export const PHASE_DURATIONS_MS = Object.freeze({
   [RoomPhase.DRAWING]: 180000,
   [RoomPhase.ORDER_REVEAL]: 5000,
   [RoomPhase.PLATING]: 100000,
-  [RoomPhase.VOTING]: 30000,
+  [RoomPhase.VOTING]: 60000,
   [RoomPhase.RESULTS]: 0
 });
 
@@ -148,7 +148,7 @@ export class GameManager {
       ingredients: [],
       currentOrder: "",
       dishesByChef: new Map(),
-      votesByVoter: new Map(),
+      ratingsByVoter: new Map(),
       roundSummary: null
     };
 
@@ -266,7 +266,7 @@ export class GameManager {
     room.ingredients = [];
     room.currentOrder = "";
     room.dishesByChef = new Map();
-    room.votesByVoter = new Map();
+    room.ratingsByVoter = new Map();
     room.roundSummary = null;
 
     for (const player of room.players) {
@@ -452,43 +452,82 @@ export class GameManager {
     }
   }
 
+  _countOtherDishes(room, playerId) {
+    let count = 0;
+    for (const dish of room.dishesByChef.values()) {
+      if (dish.chefId !== playerId) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   _enterVoting(room) {
     this._fillMissingDishes(room);
     room.phase = RoomPhase.VOTING;
-    room.votesByVoter = new Map();
+    room.ratingsByVoter = new Map();
+    for (const player of room.players) {
+      player.submitted = false;
+    }
     this._schedulePhaseTimer(room, RoomPhase.VOTING);
 
     const dishes = Array.from(room.dishesByChef.values());
     for (const player of room.players) {
       if (player.isBot) {
-        const choice = pickBotVote(player.id, dishes);
-        if (choice) {
-          room.votesByVoter.set(player.id, choice);
-        }
+        const botRatings = pickBotRatings(player.id, dishes);
+        room.ratingsByVoter.set(player.id, botRatings);
+        const otherDishesCount = this._countOtherDishes(room, player.id);
+        player.submitted = botRatings.size >= otherDishesCount;
       }
     }
 
     this._notify(room);
   }
 
-  submitVote(code, voterId, targetChefId) {
+  submitVote(code, voterId, targetChefId, stars) {
+    if (targetChefId && typeof targetChefId === "object") {
+      stars = targetChefId.stars;
+      targetChefId = targetChefId.targetChefId;
+    }
+
     const room = this._getRoomOrThrow(code);
     if (room.phase !== RoomPhase.VOTING) {
-      throw new Error("Sekarang bukan fase voting.");
+      throw new Error("Sekarang bukan fase penjurian.");
     }
-    if (!room.players.some((p) => p.id === voterId)) {
+    const voter = room.players.find((p) => p.id === voterId);
+    if (!voter) {
       throw new Error("Pemain tidak berada di ruangan ini.");
     }
     if (voterId === targetChefId) {
-      throw new Error("Tidak bisa memilih hidangan sendiri.");
+      throw new Error("Kamu tidak bisa memberi rating ke hidanganmu sendiri.");
     }
     if (!room.dishesByChef.has(targetChefId)) {
       throw new Error("Hidangan pilihan tidak ditemukan.");
     }
 
-    room.votesByVoter.set(voterId, targetChefId);
+    const parsedStars = Number(stars);
+    if (
+      typeof stars === "boolean" ||
+      stars === null ||
+      stars === "" ||
+      !Number.isInteger(parsedStars) ||
+      parsedStars < 1 ||
+      parsedStars > 5
+    ) {
+      throw new Error("Rating harus antara 1 sampai 5 bintang.");
+    }
 
-    if (room.votesByVoter.size >= room.players.length) {
+    let myRatings = room.ratingsByVoter.get(voterId);
+    if (!myRatings) {
+      myRatings = new Map();
+      room.ratingsByVoter.set(voterId, myRatings);
+    }
+    myRatings.set(targetChefId, parsedStars);
+
+    const otherDishesCount = this._countOtherDishes(room, voterId);
+    voter.submitted = myRatings.size >= otherDishesCount;
+
+    if (room.players.every((p) => p.submitted)) {
       this._enterResults(room);
     } else {
       this._notify(room);
@@ -496,45 +535,55 @@ export class GameManager {
     return room;
   }
 
+  submitRating(code, voterId, targetChefId, stars) {
+    return this.submitVote(code, voterId, targetChefId, stars);
+  }
+
   _enterResults(room) {
     this._clearTimer(room);
     room.phase = RoomPhase.RESULTS;
 
-    const voteCounts = new Map();
+    const starTotals = new Map();
+    const ratingCounts = new Map();
     for (const dish of room.dishesByChef.values()) {
-      voteCounts.set(dish.chefId, 0);
+      starTotals.set(dish.chefId, 0);
+      ratingCounts.set(dish.chefId, 0);
     }
-    for (const targetChefId of room.votesByVoter.values()) {
-      if (voteCounts.has(targetChefId)) {
-        voteCounts.set(targetChefId, voteCounts.get(targetChefId) + 1);
+    for (const ratingsMap of room.ratingsByVoter.values()) {
+      for (const [targetChefId, stars] of ratingsMap.entries()) {
+        if (starTotals.has(targetChefId)) {
+          starTotals.set(targetChefId, starTotals.get(targetChefId) + stars);
+          ratingCounts.set(targetChefId, ratingCounts.get(targetChefId) + 1);
+        }
       }
     }
 
     const playerById = new Map(room.players.map((p) => [p.id, p]));
     const ingredientById = new Map(room.ingredients.map((ing) => [ing.id, ing]));
 
-    let highestVotes = 0;
-    for (const count of voteCounts.values()) {
-      if (count > highestVotes) highestVotes = count;
-    }
+    const maxStars = Math.max(0, ...Array.from(starTotals.values()));
 
     const dishResults = Array.from(room.dishesByChef.values()).map((dish) => {
-      const votes = voteCounts.get(dish.chefId) || 0;
-      const votePoints = votes * 100;
+      const totalStars = starTotals.get(dish.chefId) || 0;
+      const ratingCount = ratingCounts.get(dish.chefId) || 0;
+      const averageRating = ratingCount > 0 ? Number((totalStars / ratingCount).toFixed(1)) : 0;
+      const ratingPoints = totalStars * 20;
       const chef = playerById.get(dish.chefId);
       if (chef) {
-        chef.score += votePoints;
+        chef.score += ratingPoints;
       }
       return {
         ...dish,
-        votes,
-        votePoints,
-        isWinner: highestVotes > 0 && votes === highestVotes
+        totalStars,
+        ratingCount,
+        averageRating,
+        ratingPoints,
+        isWinner: maxStars > 0 && totalStars === maxStars
       };
     });
 
     const ingredientBonuses = [];
-    if (highestVotes > 0) {
+    if (maxStars > 0) {
       for (const winningDish of dishResults.filter((d) => d.isWinner)) {
         const rewardedAuthors = new Set();
         for (const item of winningDish.items) {
@@ -559,12 +608,17 @@ export class GameManager {
       }
     }
 
-    dishResults.sort((a, b) => b.votes - a.votes || a.chefName.localeCompare(b.chefName));
+    dishResults.sort(
+      (a, b) =>
+        b.totalStars - a.totalStars ||
+        b.averageRating - a.averageRating ||
+        a.chefName.localeCompare(b.chefName)
+    );
 
     room.roundSummary = {
       round: room.round,
       order: room.currentOrder,
-      highestVotes,
+      maxStars,
       dishes: dishResults,
       ingredientBonuses
     };
@@ -631,7 +685,7 @@ export class GameManager {
     room.ingredients = [];
     room.currentOrder = "";
     room.dishesByChef = new Map();
-    room.votesByVoter = new Map();
+    room.ratingsByVoter = new Map();
     room.roundSummary = null;
     for (const player of room.players) {
       player.score = 0;
@@ -677,9 +731,7 @@ export class GameManager {
         return room;
       }
     } else if (room.phase === RoomPhase.VOTING) {
-      const activeIds = new Set(room.players.map((p) => p.id));
-      const votedCount = Array.from(room.votesByVoter.keys()).filter((id) => activeIds.has(id)).length;
-      if (votedCount >= room.players.length) {
+      if (room.players.every((p) => p.submitted)) {
         this._enterResults(room);
         return room;
       }
@@ -705,8 +757,9 @@ export class GameManager {
       submittedCount = Array.from(room.dishesByChef.keys()).filter((id) => activeIds.has(id)).length;
       hasSubmitted = room.dishesByChef.has(viewerId);
     } else if (room.phase === RoomPhase.VOTING) {
-      submittedCount = Array.from(room.votesByVoter.keys()).filter((id) => activeIds.has(id)).length;
-      hasSubmitted = room.votesByVoter.has(viewerId);
+      submittedCount = room.players.filter((p) => p.submitted).length;
+      const viewer = room.players.find((p) => p.id === viewerId);
+      hasSubmitted = Boolean(viewer?.submitted);
     }
 
     const leaderboard = [...room.players]
@@ -741,6 +794,11 @@ export class GameManager {
             imageData: ing.imageData
           }));
 
+    const myRatings =
+      room.phase === RoomPhase.VOTING && room.ratingsByVoter.has(viewerId)
+        ? Object.fromEntries(room.ratingsByVoter.get(viewerId).entries())
+        : {};
+
     return {
       code: room.code,
       hostId: room.hostId,
@@ -764,7 +822,7 @@ export class GameManager {
       totalPlayers,
       roundSummary: room.roundSummary,
       leaderboard,
-      myVote: room.votesByVoter.get(viewerId) || null
+      myRatings
     };
   }
 }

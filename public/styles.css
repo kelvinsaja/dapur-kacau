@@ -1106,9 +1106,95 @@ select:focus {
   font-weight: 700;
   color: #167A70;
   background: #DFF7F5;
-  padding: 0.2rem 0.7rem;
+  padding: 0.25rem 0.78rem;
   border-radius: 999px;
   border: 2px solid var(--ink);
+}
+
+.star-rating-wrap {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: center;
+  width: 100%;
+}
+
+.star-rating {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
+
+.star-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  padding: 0;
+  border-radius: 12px;
+  border: 3px solid var(--ink);
+  background: var(--cream);
+  color: #D5C8B8;
+  font-size: 1.55rem;
+  line-height: 1;
+  box-shadow: var(--gloss), 0 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 110ms ease, color 110ms ease, box-shadow 110ms ease;
+}
+
+.star-btn:hover {
+  transform: translateY(-3px) scale(1.1);
+  background: #FFF3C4;
+  color: var(--sunny);
+  box-shadow: var(--gloss), 0 5px 0 var(--ink);
+}
+
+.star-btn:active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow: var(--gloss), 0 1px 0 var(--ink);
+}
+
+.star-btn:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
+
+.star-btn.filled {
+  background: #FFF2B2;
+  color: var(--sunny);
+  -webkit-text-stroke: 1.5px var(--ink);
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.star-btn.filled:hover {
+  background: #FFE580;
+}
+
+.star-rating-summary {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.star-rating-summary.is-rated {
+  color: #167A70;
+}
+
+.own-dish-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.95rem;
+  border-radius: 999px;
+  border: 2.5px dashed var(--ink);
+  background: var(--cream);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  opacity: 0.85;
 }
 
 .bonus-card {
@@ -1216,6 +1302,7 @@ select:focus {
   .brand-icon,
   .swatch,
   .fridge-item,
+  .star-btn,
   .timer-fill {
     transition: none;
   }

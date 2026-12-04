@@ -44,6 +44,7 @@ test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () =
   assert.equal(DRAWINGS_PER_PLAYER, 2);
   assert.equal(PHASE_DURATIONS_MS[RoomPhase.DRAWING], 180000);
   assert.equal(PHASE_DURATIONS_MS[RoomPhase.PLATING], 100000);
+  assert.equal(PHASE_DURATIONS_MS[RoomPhase.VOTING], 60000);
 
   const gm = new GameManager({ durations: ZERO_DURATIONS });
   const room = gm.createRoom("p1", "Chef Ani");
@@ -66,6 +67,7 @@ test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () =
   assert.equal(snapBefore.myDrawingsCount, 0);
   assert.equal(snapBefore.submittedCount, 1);
   assert.equal(snapBefore.hasSubmitted, false);
+  assert.deepEqual(snapBefore.myRatings, {});
 
   // 1st drawing keeps phase in DRAWING and hasSubmitted false
   gm.submitDrawing(room.code, "p1", { imageData: SAMPLE_PNG, name: "Cabai   Terbang" });
@@ -97,11 +99,24 @@ test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () =
   });
   assert.equal(room.phase, RoomPhase.VOTING);
 
-  assert.throws(() => gm.submitVote(room.code, "p1", "p1"), /hidangan sendiri/);
+  // Bot has already rated p1 automatically
+  const votingSnap = gm.getRoomSnapshot(room.code, "p1");
+  assert.equal(votingSnap.submittedCount, 1);
+  assert.equal(votingSnap.hasSubmitted, false);
+  assert.deepEqual(votingSnap.myRatings, {});
 
-  gm.submitVote(room.code, "p1", bot.id);
+  const botRatingForP1 = room.ratingsByVoter.get(bot.id)?.get("p1");
+  assert.ok(Number.isInteger(botRatingForP1) && botRatingForP1 >= 1 && botRatingForP1 <= 5);
+
+  assert.throws(() => gm.submitVote(room.code, "p1", "p1", 5), /hidanganmu sendiri/);
+  assert.throws(() => gm.submitVote(room.code, "p1", bot.id, 0), /1 sampai 5 bintang/);
+  assert.throws(() => gm.submitVote(room.code, "p1", bot.id, 6), /1 sampai 5 bintang/);
+  assert.throws(() => gm.submitVote(room.code, "p1", bot.id, 2.5), /1 sampai 5 bintang/);
+
+  gm.submitVote(room.code, "p1", bot.id, 4);
   assert.equal(room.phase, RoomPhase.RESULTS);
   assert.ok(room.roundSummary);
+  assert.deepEqual(gm.getRoomSnapshot(room.code, "p1").myRatings, {});
 
   gm.nextStep(room.code, "p1");
   assert.equal(room.phase, RoomPhase.GAME_OVER);
@@ -112,7 +127,7 @@ test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () =
   assert.equal(room.players.every((p) => p.score === 0), true);
 });
 
-test("exact scoring: +100 per vote and +25 Bahan Terlaris excluding self-drawn and deduplicated", () => {
+test("exact 1-5 star scoring: totalStars * 20, averageRating, and +25 Bahan Terlaris bonus", () => {
   const gm = new GameManager({ durations: ZERO_DURATIONS });
   const room = gm.createRoom("p1", "Chef Satu");
   gm.joinRoom(room.code, "p2", "Chef Dua");
@@ -162,17 +177,59 @@ test("exact scoring: +100 per vote and +25 Bahan Terlaris excluding self-drawn a
   });
   assert.equal(room.phase, RoomPhase.VOTING);
 
-  gm.submitVote(room.code, "p2", "p1");
-  gm.submitVote(room.code, "p3", "p1");
-  gm.submitVote(room.code, "p1", "p3");
+  // p1 rates only p2 -> not yet submitted
+  gm.submitVote(room.code, "p1", "p2", 2);
+  let snapP1 = gm.getRoomSnapshot(room.code, "p1");
+  assert.equal(snapP1.hasSubmitted, false);
+  assert.equal(snapP1.submittedCount, 0);
+  assert.deepEqual(snapP1.myRatings, { p2: 2 });
+
+  // p1 adjusts p2 rating to 3 and rates p3 -> now submitted
+  gm.submitVote(room.code, "p1", "p2", 3);
+  gm.submitRating(room.code, "p1", "p3", 4);
+  snapP1 = gm.getRoomSnapshot(room.code, "p1");
+  assert.equal(snapP1.hasSubmitted, true);
+  assert.equal(snapP1.submittedCount, 1);
+  assert.deepEqual(snapP1.myRatings, { p2: 3, p3: 4 });
+  assert.equal(room.phase, RoomPhase.VOTING);
+
+  // p2 rates p1 (5) and p3 (2)
+  gm.submitVote(room.code, "p2", "p1", 5);
+  gm.submitVote(room.code, "p2", "p3", 2);
+  assert.equal(room.phase, RoomPhase.VOTING);
+
+  // p3 rates p1 (4) and p2 (2) -> all 3 finished -> early advance to RESULTS
+  gm.submitVote(room.code, "p3", "p1", 4);
+  assert.equal(room.phase, RoomPhase.VOTING);
+  gm.submitVote(room.code, "p3", "p2", 2);
   assert.equal(room.phase, RoomPhase.RESULTS);
 
+  // Totals:
+  // p1: 5 + 4 = 9 stars (avg 4.5) => 180 pts (winner!)
+  // p3: 4 + 2 = 6 stars (avg 3.0) => 120 pts
+  // p2: 3 + 2 = 5 stars (avg 2.5) => 100 pts + 25 Bahan Terlaris bonus = 125 pts
   const scores = new Map(room.players.map((p) => [p.id, p.score]));
-  assert.equal(scores.get("p1"), 200);
-  assert.equal(scores.get("p2"), 25);
-  assert.equal(scores.get("p3"), 100);
+  assert.equal(scores.get("p1"), 180);
+  assert.equal(scores.get("p2"), 125);
+  assert.equal(scores.get("p3"), 120);
 
-  assert.equal(room.roundSummary.highestVotes, 2);
+  assert.equal(room.roundSummary.maxStars, 9);
+  assert.deepEqual(
+    room.roundSummary.dishes.map((d) => ({
+      chefId: d.chefId,
+      totalStars: d.totalStars,
+      ratingCount: d.ratingCount,
+      averageRating: d.averageRating,
+      ratingPoints: d.ratingPoints,
+      isWinner: d.isWinner
+    })),
+    [
+      { chefId: "p1", totalStars: 9, ratingCount: 2, averageRating: 4.5, ratingPoints: 180, isWinner: true },
+      { chefId: "p3", totalStars: 6, ratingCount: 2, averageRating: 3, ratingPoints: 120, isWinner: false },
+      { chefId: "p2", totalStars: 5, ratingCount: 2, averageRating: 2.5, ratingPoints: 100, isWinner: false }
+    ]
+  );
+
   assert.equal(room.roundSummary.ingredientBonuses.length, 1);
   assert.equal(room.roundSummary.ingredientBonuses[0].playerId, "p2");
   assert.equal(room.roundSummary.ingredientBonuses[0].points, 25);

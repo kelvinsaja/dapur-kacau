@@ -143,6 +143,18 @@ export function createBotDish(botPlayer, ingredients, orderPrompt) {
   return { name, items };
 }
 
+const BOT_STAR_WEIGHTS = [1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5];
+
+export function pickBotRatings(botPlayerId, dishes) {
+  const ratings = new Map();
+  for (const dish of dishes) {
+    if (dish.chefId === botPlayerId) continue;
+    const stars = BOT_STAR_WEIGHTS[Math.floor(Math.random() * BOT_STAR_WEIGHTS.length)];
+    ratings.set(dish.chefId, stars);
+  }
+  return ratings;
+}
+
 export function pickBotVote(botPlayerId, dishes) {
   const candidates = dishes.filter((dish) => dish.chefId !== botPlayerId);
   if (candidates.length === 0) return null;
