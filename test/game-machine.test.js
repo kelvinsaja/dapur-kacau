@@ -42,7 +42,8 @@ test("create room, join, add/remove bot, and configure rounds", () => {
 
 test("full phase flow from LOBBY to GAME_OVER with early advances and bot", () => {
   assert.equal(DRAWINGS_PER_PLAYER, 2);
-  assert.equal(PHASE_DURATIONS_MS[RoomPhase.DRAWING], 75000);
+  assert.equal(PHASE_DURATIONS_MS[RoomPhase.DRAWING], 180000);
+  assert.equal(PHASE_DURATIONS_MS[RoomPhase.PLATING], 100000);
 
   const gm = new GameManager({ durations: ZERO_DURATIONS });
   const room = gm.createRoom("p1", "Chef Ani");

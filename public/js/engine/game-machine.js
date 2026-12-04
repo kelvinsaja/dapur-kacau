@@ -14,9 +14,9 @@ export const RoomPhase = Object.freeze({
 export const DRAWINGS_PER_PLAYER = 2;
 
 export const PHASE_DURATIONS_MS = Object.freeze({
-  [RoomPhase.DRAWING]: 75000,
+  [RoomPhase.DRAWING]: 180000,
   [RoomPhase.ORDER_REVEAL]: 5000,
-  [RoomPhase.PLATING]: 60000,
+  [RoomPhase.PLATING]: 100000,
   [RoomPhase.VOTING]: 30000,
   [RoomPhase.RESULTS]: 0
 });
