@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GameManager, RoomPhase } from "../server/game-machine.js";
+import { GameManager, RoomPhase } from "../public/js/engine/game-machine.js";
+import { createBotDrawingDataUrl } from "../public/js/engine/bot.js";
 
 const ZERO_DURATIONS = {
   DRAWING: 0,
@@ -161,4 +162,10 @@ test("timer expiration fallback and host transfer / room cleanup on disconnect",
 
   gm.handleDisconnect("p2");
   assert.equal(gm.rooms.has(room.code), false);
+});
+
+test("bot drawing uses browser-safe UTF-8 SVG data URL", () => {
+  const dataUrl = createBotDrawingDataUrl("Telur Mata Sapi", "seed-1");
+  assert.ok(dataUrl.startsWith("data:image/svg+xml;charset=utf-8,"));
+  assert.ok(decodeURIComponent(dataUrl).includes("<svg"));
 });

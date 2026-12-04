@@ -111,7 +111,7 @@ export function createBotDrawingDataUrl(prompt, seed = 1) {
     <text x="100" y="182" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#2A1E17">${label}</text>
   </svg>`;
 
-  return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 export function createBotDish(botPlayer, ingredients, orderPrompt) {

@@ -1,7 +1,8 @@
 import { DrawCanvas, DRAW_COLORS } from "/js/draw-canvas.js";
 import { PlateEditor, renderPlatePreview } from "/js/plate-editor.js";
+import { createP2PTransport } from "/js/transport.js";
 
-const socket = window.io();
+const socket = createP2PTransport();
 
 const PHASE_LABELS = {
   DRAWING: "Menggambar Bahan",
@@ -655,6 +656,19 @@ socket.on("connect", () => {
 
 socket.on("room:state", (room) => {
   renderRoom(room);
+});
+
+socket.on("host:disconnected", () => {
+  state.room = null;
+  state.playerId = null;
+  el.roomPill.hidden = true;
+  el.timerBarWrap.hidden = true;
+  showView("HOME");
+  showToast("Host menutup ruangan. Kembali ke beranda.");
+});
+
+socket.on("transport:warning", (message) => {
+  if (message) showToast(message);
 });
 
 socket.on("disconnect", () => {
