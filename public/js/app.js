@@ -74,8 +74,10 @@ const el = {
   drawingWaitingCount: document.getElementById("drawing-waiting-count"),
   drawCanvasEl: document.getElementById("draw-canvas"),
   colorSwatches: document.getElementById("color-swatches"),
+  customColorInput: document.getElementById("custom-color-input"),
   sizeButtons: document.getElementById("size-buttons"),
   toolBrushBtn: document.getElementById("tool-brush-btn"),
+  toolFillBtn: document.getElementById("tool-fill-btn"),
   toolEraserBtn: document.getElementById("tool-eraser-btn"),
   toolUndoBtn: document.getElementById("tool-undo-btn"),
   toolClearBtn: document.getElementById("tool-clear-btn"),
@@ -156,22 +158,44 @@ function showView(phaseKey) {
 }
 
 function initDrawingTools() {
+  const syncToolButtons = (mode) => {
+    el.toolBrushBtn.classList.toggle("active", mode === "brush");
+    el.toolFillBtn.classList.toggle("active", mode === "fill");
+    el.toolEraserBtn.classList.toggle("active", mode === "eraser");
+  };
+
   el.colorSwatches.innerHTML = "";
   DRAW_COLORS.forEach((color, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = idx === 0 ? "swatch active" : "swatch";
+    btn.dataset.color = color.toUpperCase();
     btn.style.backgroundColor = color;
     btn.setAttribute("aria-label", `Pilih warna ${color}`);
     btn.addEventListener("click", () => {
       drawCanvas.setColor(color);
       el.colorSwatches.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
       btn.classList.add("active");
-      el.toolBrushBtn.classList.add("active");
-      el.toolEraserBtn.classList.remove("active");
+      if (el.customColorInput) {
+        el.customColorInput.value = color.toLowerCase();
+      }
+      syncToolButtons(drawCanvas.tool);
     });
     el.colorSwatches.appendChild(btn);
   });
+
+  if (el.customColorInput) {
+    el.customColorInput.value = DRAW_COLORS[0].toLowerCase();
+    el.customColorInput.addEventListener("input", () => {
+      const color = el.customColorInput.value;
+      drawCanvas.setColor(color);
+      const upper = color.toUpperCase();
+      el.colorSwatches.querySelectorAll(".swatch").forEach((s) => {
+        s.classList.toggle("active", s.dataset.color === upper);
+      });
+      syncToolButtons(drawCanvas.tool);
+    });
+  }
 
   el.sizeButtons.querySelectorAll("button[data-size]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -182,15 +206,18 @@ function initDrawingTools() {
   });
 
   el.toolBrushBtn.addEventListener("click", () => {
-    drawCanvas.setMode("brush");
-    el.toolBrushBtn.classList.add("active");
-    el.toolEraserBtn.classList.remove("active");
+    drawCanvas.setTool("brush");
+    syncToolButtons("brush");
+  });
+
+  el.toolFillBtn.addEventListener("click", () => {
+    drawCanvas.setTool("fill");
+    syncToolButtons("fill");
   });
 
   el.toolEraserBtn.addEventListener("click", () => {
-    drawCanvas.setMode("eraser");
-    el.toolEraserBtn.classList.add("active");
-    el.toolBrushBtn.classList.remove("active");
+    drawCanvas.setTool("eraser");
+    syncToolButtons("eraser");
   });
 
   el.toolUndoBtn.addEventListener("click", () => drawCanvas.undo());

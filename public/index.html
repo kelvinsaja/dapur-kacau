@@ -126,7 +126,13 @@
 
           <div class="tool-group">
             <span class="tool-label">Warna</span>
-            <div id="color-swatches" class="swatch-row"></div>
+            <div class="color-controls">
+              <div id="color-swatches" class="swatch-row"></div>
+              <label class="custom-color-label" title="Warna kustom">
+                <input type="color" id="custom-color-input" value="#1E1B18" aria-label="Pilih warna bebas">
+                <span>Bebas</span>
+              </label>
+            </div>
           </div>
 
           <div class="tool-group">
@@ -142,6 +148,7 @@
             <span class="tool-label">Alat</span>
             <div class="btn-group">
               <button id="tool-brush-btn" type="button" class="btn btn-secondary btn-sm active">Kuas</button>
+              <button id="tool-fill-btn" type="button" class="btn btn-secondary btn-sm btn-tool">Isi Warna</button>
               <button id="tool-eraser-btn" type="button" class="btn btn-secondary btn-sm">Penghapus</button>
               <button id="tool-undo-btn" type="button" class="btn btn-secondary btn-sm">Undo</button>
               <button id="tool-clear-btn" type="button" class="btn btn-secondary btn-sm">Hapus Semua</button>
