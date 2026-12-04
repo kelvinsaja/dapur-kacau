@@ -20,7 +20,7 @@ export const PHASE_DURATIONS_MS = Object.freeze({
 });
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 20;
 const MAX_DRAWING_CHARS = 500_000;
 const BOT_NAMES = [
   "Chef Robo",
@@ -160,7 +160,7 @@ export class GameManager {
       return room;
     }
     if (room.players.length >= MAX_PLAYERS) {
-      throw new Error("Ruangan sudah penuh (maksimal 8 pemain).");
+      throw new Error(`Ruangan sudah penuh (maksimal ${MAX_PLAYERS} pemain).`);
     }
     if (this.playerToRoom.has(playerId)) {
       this.handleDisconnect(playerId);
@@ -184,7 +184,7 @@ export class GameManager {
       throw new Error("Bot hanya bisa ditambah di lobi.");
     }
     if (room.players.length >= MAX_PLAYERS) {
-      throw new Error("Ruangan sudah penuh (maksimal 8 pemain).");
+      throw new Error(`Ruangan sudah penuh (maksimal ${MAX_PLAYERS} pemain).`);
     }
 
     this.botCounter += 1;

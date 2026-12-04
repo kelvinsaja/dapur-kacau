@@ -241,7 +241,7 @@ function renderLobby(room) {
   el.maxRoundsSelect.disabled = !isHost;
   el.hostLobbyActions.hidden = !isHost;
   el.guestLobbyNote.hidden = isHost;
-  el.addBotBtn.disabled = room.players.length >= 8;
+  el.addBotBtn.disabled = room.players.length >= 20;
   el.startGameBtn.disabled = room.players.length < 2;
 
   el.lobbyPlayerList.innerHTML = "";
