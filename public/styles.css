@@ -103,6 +103,7 @@ h3 {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .brand {
@@ -140,6 +141,33 @@ h3 {
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.audio-btn {
+  background: #D8F3DC;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.audio-btn:hover:not(:disabled) {
+  background: #B7E4C7;
+}
+
+.audio-btn.is-muted {
+  background: #E2E8F0;
+  color: #5B4E5C;
+  text-decoration: line-through;
+}
+
+.audio-btn.is-muted:hover:not(:disabled) {
+  background: #CBD5E1;
 }
 
 .room-pill {

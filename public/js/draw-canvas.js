@@ -34,9 +34,10 @@ function hexToRgba(hex) {
 }
 
 export class DrawCanvas {
-  constructor(canvas) {
+  constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.onFill = typeof options.onFill === "function" ? options.onFill : null;
     this.color = DRAW_COLORS[0];
     this.brushSize = 10;
     this.mode = "brush";
@@ -244,6 +245,9 @@ export class DrawCanvas {
     }
 
     this.ctx.putImageData(imageData, 0, 0);
+    if (this.onFill) {
+      this.onFill();
+    }
   }
 
   setColor(color) {

@@ -1,8 +1,10 @@
 import { DrawCanvas, DRAW_COLORS } from "/js/draw-canvas.js";
 import { PlateEditor, renderPlatePreview } from "/js/plate-editor.js";
 import { createP2PTransport } from "/js/transport.js";
+import { createSoundEngine } from "/js/sound.js";
 
 const socket = createP2PTransport();
+const sound = createSoundEngine();
 
 const PHASE_LABELS = {
   DRAWING: "Menggambar Bahan",
@@ -21,6 +23,8 @@ const PHASE_TOTAL_MS = {
 const state = {
   playerId: null,
   room: null,
+  lastPhase: null,
+  lastTickKey: null,
   lastDrawingKey: null,
   lastPlatingKey: null,
   toastTimer: null
@@ -41,6 +45,8 @@ const el = {
   roomPill: document.getElementById("room-pill"),
   topbarRoomCode: document.getElementById("topbar-room-code"),
   topbarRound: document.getElementById("topbar-round"),
+  toggleMusicBtn: document.getElementById("toggle-music-btn"),
+  toggleSfxBtn: document.getElementById("toggle-sfx-btn"),
   rulesBtn: document.getElementById("rules-btn"),
   rulesDialog: document.getElementById("rules-dialog"),
   timerBarWrap: document.getElementById("timer-bar-wrap"),
@@ -124,7 +130,11 @@ const el = {
   gameoverLeaderboard: document.getElementById("gameover-leaderboard")
 };
 
-const drawCanvas = new DrawCanvas(el.drawCanvasEl);
+const drawCanvas = new DrawCanvas(el.drawCanvasEl, {
+  onFill() {
+    sound.playSplash();
+  }
+});
 const plateEditor = new PlateEditor(el.plateStage, {
   onSelectionChange(item, ingredient) {
     el.plateControls.hidden = !item;
@@ -157,6 +167,59 @@ function showView(phaseKey) {
   }
 }
 
+function syncAudioButtons() {
+  const musicMuted = sound.isMusicMuted();
+  if (el.toggleMusicBtn) {
+    el.toggleMusicBtn.textContent = musicMuted ? "Musik: OFF" : "Musik: ON";
+    el.toggleMusicBtn.setAttribute("aria-pressed", String(musicMuted));
+    el.toggleMusicBtn.setAttribute(
+      "aria-label",
+      musicMuted ? "Nyalakan musik latar" : "Matikan musik latar"
+    );
+    el.toggleMusicBtn.classList.toggle("is-muted", musicMuted);
+  }
+
+  const sfxMuted = sound.isSfxMuted();
+  if (el.toggleSfxBtn) {
+    el.toggleSfxBtn.textContent = sfxMuted ? "SFX: OFF" : "SFX: ON";
+    el.toggleSfxBtn.setAttribute("aria-pressed", String(sfxMuted));
+    el.toggleSfxBtn.setAttribute(
+      "aria-label",
+      sfxMuted ? "Nyalakan efek suara" : "Matikan efek suara"
+    );
+    el.toggleSfxBtn.classList.toggle("is-muted", sfxMuted);
+  }
+}
+
+function initAudioControls() {
+  const unlockOnce = () => {
+    sound.unlock();
+    window.removeEventListener("pointerdown", unlockOnce);
+    window.removeEventListener("keydown", unlockOnce);
+  };
+  window.addEventListener("pointerdown", unlockOnce, { passive: true });
+  window.addEventListener("keydown", unlockOnce, { passive: true });
+
+  if (el.toggleMusicBtn) {
+    el.toggleMusicBtn.addEventListener("click", () => {
+      sound.unlock();
+      sound.toggleMusic();
+      syncAudioButtons();
+    });
+  }
+
+  if (el.toggleSfxBtn) {
+    el.toggleSfxBtn.addEventListener("click", () => {
+      sound.unlock();
+      const muted = sound.toggleSfx();
+      syncAudioButtons();
+      if (!muted) sound.playClick();
+    });
+  }
+
+  syncAudioButtons();
+}
+
 function initDrawingTools() {
   const syncToolButtons = (mode) => {
     el.toolBrushBtn.classList.toggle("active", mode === "brush");
@@ -180,6 +243,7 @@ function initDrawingTools() {
         el.customColorInput.value = color.toLowerCase();
       }
       syncToolButtons(drawCanvas.tool);
+      sound.playPop();
     });
     el.colorSwatches.appendChild(btn);
   });
@@ -202,36 +266,67 @@ function initDrawingTools() {
       drawCanvas.setBrushSize(Number(btn.dataset.size));
       el.sizeButtons.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      sound.playClick();
     });
   });
 
   el.toolBrushBtn.addEventListener("click", () => {
     drawCanvas.setTool("brush");
     syncToolButtons("brush");
+    sound.playClick();
   });
 
   el.toolFillBtn.addEventListener("click", () => {
     drawCanvas.setTool("fill");
     syncToolButtons("fill");
+    sound.playClick();
   });
 
   el.toolEraserBtn.addEventListener("click", () => {
     drawCanvas.setTool("eraser");
     syncToolButtons("eraser");
+    sound.playClick();
   });
 
-  el.toolUndoBtn.addEventListener("click", () => drawCanvas.undo());
-  el.toolClearBtn.addEventListener("click", () => drawCanvas.clear());
+  el.toolUndoBtn.addEventListener("click", () => {
+    drawCanvas.undo();
+    sound.playClick();
+  });
+  el.toolClearBtn.addEventListener("click", () => {
+    drawCanvas.clear();
+    sound.playClick();
+  });
 }
 
 function initPlateControls() {
-  el.ctrlScaleDown.addEventListener("click", () => plateEditor.adjustScale(-0.15));
-  el.ctrlScaleUp.addEventListener("click", () => plateEditor.adjustScale(0.15));
-  el.ctrlRotLeft.addEventListener("click", () => plateEditor.adjustRotation(-15));
-  el.ctrlRotRight.addEventListener("click", () => plateEditor.adjustRotation(15));
-  el.ctrlLayerDown.addEventListener("click", () => plateEditor.adjustLayer(-1));
-  el.ctrlLayerUp.addEventListener("click", () => plateEditor.adjustLayer(1));
-  el.ctrlDelete.addEventListener("click", () => plateEditor.deleteSelected());
+  el.ctrlScaleDown.addEventListener("click", () => {
+    plateEditor.adjustScale(-0.15);
+    sound.playClick();
+  });
+  el.ctrlScaleUp.addEventListener("click", () => {
+    plateEditor.adjustScale(0.15);
+    sound.playClick();
+  });
+  el.ctrlRotLeft.addEventListener("click", () => {
+    plateEditor.adjustRotation(-15);
+    sound.playClick();
+  });
+  el.ctrlRotRight.addEventListener("click", () => {
+    plateEditor.adjustRotation(15);
+    sound.playClick();
+  });
+  el.ctrlLayerDown.addEventListener("click", () => {
+    plateEditor.adjustLayer(-1);
+    sound.playClick();
+  });
+  el.ctrlLayerUp.addEventListener("click", () => {
+    plateEditor.adjustLayer(1);
+    sound.playClick();
+  });
+  el.ctrlDelete.addEventListener("click", () => {
+    plateEditor.deleteSelected();
+    sound.playClick();
+  });
 }
 
 function renderLeaderboard(listEl, leaderboard) {
@@ -407,7 +502,9 @@ function renderPlating(room) {
     btn.append(img, name);
     btn.addEventListener("click", () => {
       const added = plateEditor.addIngredient(ing.id);
-      if (!added) {
+      if (added) {
+        sound.playPop();
+      } else {
         showToast("Maksimal 12 bahan di atas piring.");
       }
     });
@@ -456,7 +553,11 @@ function renderVoting(room) {
           code: room.code,
           targetChefId: dish.chefId
         });
-        if (!res.ok) showToast(res.error);
+        if (!res.ok) {
+          showToast(res.error);
+          return;
+        }
+        sound.playSuccess();
       });
     }
 
@@ -556,7 +657,17 @@ function renderGameOver(room) {
 }
 
 function renderRoom(room) {
+  const prevPhase = state.lastPhase;
   state.room = room;
+  if (room.phase !== prevPhase) {
+    state.lastPhase = room.phase;
+    state.lastTickKey = null;
+    if (room.phase === "ORDER_REVEAL") {
+      sound.playOrderBell();
+    } else if (room.phase === "RESULTS" || room.phase === "GAME_OVER") {
+      sound.playFanfare();
+    }
+  }
   el.roomPill.hidden = false;
   el.topbarRoomCode.textContent = room.code;
   el.topbarRound.textContent =
@@ -595,12 +706,25 @@ function updateTimerLoop() {
   const room = state.room;
   if (room && room.phaseEndsAt && PHASE_TOTAL_MS[room.phase]) {
     const remaining = Math.max(0, room.phaseEndsAt - Date.now());
+    const secondsLeft = Math.ceil(remaining / 1000);
     const total = PHASE_TOTAL_MS[room.phase];
     const pct = Math.max(0, Math.min(100, (remaining / total) * 100));
     el.timerBarWrap.hidden = false;
     el.timerPhaseLabel.textContent = PHASE_LABELS[room.phase] || room.phase;
-    el.timerSeconds.textContent = `${Math.ceil(remaining / 1000)}d`;
+    el.timerSeconds.textContent = `${secondsLeft}d`;
     el.timerFill.style.setProperty("--timer-progress", `${pct.toFixed(1)}%`);
+
+    if (
+      (room.phase === "DRAWING" || room.phase === "PLATING" || room.phase === "VOTING") &&
+      secondsLeft >= 1 &&
+      secondsLeft <= 5
+    ) {
+      const tickKey = `${room.code}:${room.round}:${room.phase}:${secondsLeft}`;
+      if (state.lastTickKey !== tickKey) {
+        state.lastTickKey = tickKey;
+        sound.playTick();
+      }
+    }
   } else {
     el.timerBarWrap.hidden = true;
   }
@@ -608,6 +732,7 @@ function updateTimerLoop() {
 }
 
 el.rulesBtn.addEventListener("click", () => {
+  sound.playClick();
   if (typeof el.rulesDialog.showModal === "function") {
     el.rulesDialog.showModal();
   }
@@ -622,6 +747,7 @@ el.createRoomForm.addEventListener("submit", async (event) => {
     showToast(res.error);
     return;
   }
+  sound.playSuccess();
   state.playerId = res.playerId;
   const url = new URL(window.location.href);
   url.searchParams.set("room", res.code);
@@ -638,6 +764,7 @@ el.joinRoomForm.addEventListener("submit", async (event) => {
     showToast(res.error);
     return;
   }
+  sound.playSuccess();
   state.playerId = res.playerId;
 });
 
@@ -692,6 +819,7 @@ el.submitDrawingBtn.addEventListener("click", async () => {
     showToast(res.error);
     return;
   }
+  sound.playSuccess();
   if (currentCount === 0) {
     showToast("Bahan 1 tersimpan! Sekarang gambar bahan ke-2.");
   }
@@ -704,7 +832,11 @@ el.submitDishBtn.addEventListener("click", async () => {
     name: el.dishNameInput.value.trim(),
     items: plateEditor.exportItems()
   });
-  if (!res.ok) showToast(res.error);
+  if (!res.ok) {
+    showToast(res.error);
+    return;
+  }
+  sound.playSuccess();
 });
 
 el.nextRoundBtn.addEventListener("click", async () => {
@@ -730,6 +862,8 @@ socket.on("room:state", (room) => {
 socket.on("host:disconnected", () => {
   state.room = null;
   state.playerId = null;
+  state.lastPhase = null;
+  state.lastTickKey = null;
   el.roomPill.hidden = true;
   el.timerBarWrap.hidden = true;
   showView("HOME");
@@ -750,6 +884,7 @@ if (prefillRoom) {
   el.joinCode.value = prefillRoom.trim().toUpperCase().slice(0, 4);
 }
 
+initAudioControls();
 initDrawingTools();
 initPlateControls();
 showView("HOME");
