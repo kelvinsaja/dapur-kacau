@@ -404,11 +404,7 @@ function renderPlating(room) {
     name.className = "fridge-item-name";
     name.textContent = ing.prompt;
 
-    const author = document.createElement("span");
-    author.className = "fridge-item-author";
-    author.textContent = `oleh ${ing.authorName}`;
-
-    btn.append(img, name, author);
+    btn.append(img, name);
     btn.addEventListener("click", () => {
       const added = plateEditor.addIngredient(ing.id);
       if (!added) {
@@ -521,7 +517,24 @@ function renderResults(room) {
     votes.className = "vote-count";
     votes.textContent = `${dish.votes} suara (+${dish.votePoints} pts)`;
 
+    const seenIngIds = new Set();
+    const usedLabels = [];
+    for (const item of dish.items || []) {
+      if (seenIngIds.has(item.ingredientId)) continue;
+      seenIngIds.add(item.ingredientId);
+      const ing = ingredientMap.get(item.ingredientId);
+      if (ing) {
+        usedLabels.push(`${ing.prompt} (${ing.authorName})`);
+      }
+    }
+
     card.append(plateEl, title, chef, votes);
+    if (usedLabels.length > 0) {
+      const usedEl = document.createElement("p");
+      usedEl.className = "muted small-text";
+      usedEl.textContent = `Bahan: ${usedLabels.join(", ")}`;
+      card.appendChild(usedEl);
+    }
     el.resultsGallery.appendChild(card);
   }
 
